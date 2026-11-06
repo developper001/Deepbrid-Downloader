@@ -5,6 +5,8 @@ available independently of GitHub Releases.
 
 ## [Unreleased]
 
+- Add a Deepbrid account-information modal to the main window and Settings.
+
 ## [v0.6.1] - 2026-11-05
 
 - Add NZB file and URL submission, display processed file availability, and

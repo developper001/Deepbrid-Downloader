@@ -111,6 +111,106 @@ class UsenetBrowserSessionTests(unittest.TestCase):
             self.assertNotIn("Cookie", expression)
             self.assertNotIn("token", "\n".join(messages))
 
+    def test_account_stats_runs_in_authenticated_browser_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            session = UsenetBrowserSession(Path(temporary_directory))
+            target = {
+                "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/one"
+            }
+            response = {
+                "status": 200,
+                "contentType": "application/json",
+                "body": (
+                    '{"downloads":12,"bandwidth":"194 GB","torrents":5,"nzbs":1}'
+                ),
+            }
+            with (
+                patch.object(session, "_wait_for_debug_port", return_value=9222),
+                patch.object(session, "_find_finder_target", return_value=target),
+                patch.object(
+                    UsenetBrowserSession,
+                    "_evaluate",
+                    return_value=response,
+                ) as evaluate,
+            ):
+                payload = session.request_account_stats()
+
+            self.assertEqual(
+                payload,
+                {"downloads": 12, "bandwidth": "194 GB", "torrents": 5, "nzbs": 1},
+            )
+            expression = evaluate.call_args.args[1]
+            self.assertIn("action=userStats", expression)
+            self.assertIn("credentials:'same-origin'", expression)
+            self.assertNotIn("Cookie", expression)
+
+    def test_account_membership_runs_in_authenticated_browser_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            session = UsenetBrowserSession(Path(temporary_directory))
+            target = {
+                "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/one"
+            }
+            response = {
+                "status": 200,
+                "contentType": "application/json",
+                "body": '{"type":"premium","expiration":"2027-08-11"}',
+            }
+            with (
+                patch.object(session, "_wait_for_debug_port", return_value=9222),
+                patch.object(session, "_find_finder_target", return_value=target),
+                patch.object(
+                    UsenetBrowserSession,
+                    "_evaluate",
+                    return_value=response,
+                ) as evaluate,
+            ):
+                payload = session.request_account_membership()
+
+            self.assertEqual(
+                payload,
+                {"type": "premium", "expiration": "2027-08-11"},
+            )
+            expression = evaluate.call_args.args[1]
+            self.assertIn("https://www.deepbrid.com/api/v1/user", expression)
+            self.assertIn("credentials:'same-origin'", expression)
+            self.assertNotIn("Cookie", expression)
+
+    def test_account_stats_reports_unauthenticated_browser_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            session = UsenetBrowserSession(Path(temporary_directory))
+            target = {
+                "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/one"
+            }
+            with (
+                patch.object(session, "_wait_for_debug_port", return_value=9222),
+                patch.object(session, "_find_finder_target", return_value=target),
+                patch.object(
+                    UsenetBrowserSession,
+                    "_evaluate",
+                    return_value={"status": 401, "contentType": "application/json", "body": "{}"},
+                ),
+                self.assertRaisesRegex(UsenetFinderError, "requires sign-in"),
+            ):
+                session.request_account_stats()
+
+    def test_account_membership_reports_unauthenticated_browser_session(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            session = UsenetBrowserSession(Path(temporary_directory))
+            target = {
+                "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/one"
+            }
+            with (
+                patch.object(session, "_wait_for_debug_port", return_value=9222),
+                patch.object(session, "_find_finder_target", return_value=target),
+                patch.object(
+                    UsenetBrowserSession,
+                    "_evaluate",
+                    return_value={"status": 401, "contentType": "application/json", "body": "{}"},
+                ),
+                self.assertRaisesRegex(UsenetFinderError, "requires sign-in"),
+            ):
+                session.request_account_membership()
+
     def test_cdp_evaluation_uses_page_runtime_and_closes_local_websocket(self) -> None:
         class FakeWebSocket:
             def __init__(self):

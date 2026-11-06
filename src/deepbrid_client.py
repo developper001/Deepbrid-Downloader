@@ -97,6 +97,42 @@ class DeepbridClient:
             )
         self.log("API-key validation succeeded.")
 
+    def fetch_account_membership(self) -> dict[str, object]:
+        request = urllib.request.Request(
+            f"{API_BASE}/user",
+            headers={
+                "Authorization": self.api_key,
+                "Accept": "application/json",
+                "User-Agent": APP_USER_AGENT,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                payload = json.loads(response.read().decode("utf-8", errors="replace"))
+                status_code = response.status
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise DeepbridError(
+                f"Could not load Deepbrid account membership (HTTP {error.code}).",
+                retryable=False,
+                status_code=error.code,
+            ) from error
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+            raise DeepbridError(f"Could not load Deepbrid account membership: {error}") from error
+        if not isinstance(payload, dict):
+            raise DeepbridError(
+                f"Deepbrid returned invalid account membership information (HTTP {status_code})."
+            )
+        if payload.get("error", 0) not in (0, "0"):
+            error_code = payload.get("error")
+            status = int(error_code) if str(error_code).isdigit() else None
+            raise DeepbridError(
+                str(payload.get("message", "Could not load Deepbrid account membership.")),
+                retryable=status not in {400, 401, 403, 404},
+                status_code=status,
+            )
+        return payload
+
     def generate_link(self, original_url: str) -> tuple[str, str | None]:
         payload = urllib.parse.urlencode({"link": original_url}).encode("utf-8")
         curl_command = " ".join(

@@ -6,6 +6,7 @@ from tkinter import StringVar, Toplevel, ttk
 from typing import Callable, TypeAlias
 
 from .app_info import LatestRelease, ReleaseAsset
+from .account_info import DeepbridAccountInfo
 from .remote_jobs import UsenetUpload
 
 
@@ -73,6 +74,16 @@ class HostsErrorEvent:
 
 
 @dataclass(frozen=True)
+class AccountInfoLoadedEvent:
+    popup: Toplevel
+    status: StringVar
+    refresh_button: ttk.Button
+    fields: dict[str, StringVar]
+    account_info: DeepbridAccountInfo | None
+    error: str | None
+
+
+@dataclass(frozen=True)
 class UsenetUploadFinishedEvent:
     on_finished: Callable[[UsenetUpload | None, str | None], None]
     upload: UsenetUpload | None
@@ -133,6 +144,7 @@ BackgroundEvent: TypeAlias = (
     | StartupApiKeyProblemEvent
     | HostsLoadedEvent
     | HostsErrorEvent
+    | AccountInfoLoadedEvent
     | UsenetUploadFinishedEvent
     | StartupUpdateEvent
     | UpdateCheckEvent

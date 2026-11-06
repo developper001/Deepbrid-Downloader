@@ -157,6 +157,28 @@ class DeepbridDiagnosticsTests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://www.deepbrid.com/api/v1/user")
         self.assertEqual(request.get_header("Authorization"), "Bearer valid-test-key")
 
+    def test_fetch_account_membership_returns_account_payload(self) -> None:
+        response = FakeResponse(
+            200,
+            {},
+            b'{"type":"premium","expiration":"2027-01-03","error":0}',
+        )
+        with patch("src.deepbrid_client.urllib.request.urlopen", return_value=response) as open_url:
+            payload = DeepbridClient("valid-test-key").fetch_account_membership()
+
+        self.assertEqual(
+            payload,
+            {"type": "premium", "expiration": "2027-01-03", "error": 0},
+        )
+        self.assertEqual(
+            open_url.call_args.args[0].full_url,
+            "https://www.deepbrid.com/api/v1/user",
+        )
+        self.assertEqual(
+            open_url.call_args.args[0].get_header("Authorization"),
+            "valid-test-key",
+        )
+
     def test_api_key_validation_logs_redacted_request_and_result(self) -> None:
         secret = "sensitive-test-api-key"
         messages: list[str] = []

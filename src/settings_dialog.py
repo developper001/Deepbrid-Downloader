@@ -42,6 +42,7 @@ class SettingsController(Protocol):
     def _log(self, message: str) -> None: ...
     def _show_readme(self) -> None: ...
     def _open_api_key_dashboard(self) -> None: ...
+    def _show_account_info(self) -> None: ...
     def _check_api_key(self, button: ttk.Button, status: tk.StringVar) -> None: ...
     def _choose_output_folder(self) -> None: ...
     def _persist_theme(self) -> None: ...
@@ -351,6 +352,16 @@ class SettingsDialog:
             "API key",
             "credentials token secret",
             build_api_key,
+            category="Main",
+        )
+        add_setting(
+            "Deepbrid account",
+            "account information premium membership expiration downloads bandwidth torrents NZB statistics",
+            lambda controls: ttk.Button(
+                controls,
+                text="View account info",
+                command=self.app._show_account_info,
+            ).pack(anchor="w"),
             category="Main",
         )
         add_setting(

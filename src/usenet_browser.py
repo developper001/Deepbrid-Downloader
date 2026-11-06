@@ -167,6 +167,59 @@ class UsenetBrowserSession:
         )
         return payload
 
+    def request_account_stats(self) -> dict[str, object]:
+        return self._request_account_json(
+            "https://www.deepbrid.com/backend-dl/index.php?page=api&action=userStats",
+            "usage statistics",
+        )
+
+    def request_account_membership(self) -> dict[str, object]:
+        return self._request_account_json(
+            "https://www.deepbrid.com/api/v1/user",
+            "membership information",
+        )
+
+    def _request_account_json(self, endpoint: str, description: str) -> dict[str, object]:
+        self.log(f"Loading Deepbrid account {description} through the authenticated browser session.")
+        port = self._wait_for_debug_port()
+        target = self._find_finder_target(port)
+        if target is None:
+            raise UsenetFinderError(
+                "The dedicated Chrome window is not on Deepbrid. Open the Deepbrid dashboard "
+                "there, sign in, and refresh account information."
+            )
+        expression = (
+            "(async()=>{"
+            "if(location.origin!=='https://www.deepbrid.com')"
+            "throw new Error('The active Chrome tab is not on Deepbrid.');"
+            f"const response=await fetch({json.dumps(endpoint)},"
+            "{credentials:'same-origin',headers:{accept:'application/json'}});"
+            "return {status:response.status,contentType:response.headers.get('content-type')||'',"
+            "body:await response.text()};"
+            "})()"
+        )
+        response = self._evaluate(target["webSocketDebuggerUrl"], expression)
+        if response["status"] in {401, 403}:
+            raise UsenetFinderError(
+                "Deepbrid requires sign-in. Sign in to your account in the dedicated Chrome "
+                f"window, then refresh account information (HTTP {response['status']})."
+            )
+        if response["status"] < 200 or response["status"] >= 300:
+            raise UsenetFinderError(
+                f"Deepbrid account {description} returned HTTP {response['status']}."
+            )
+        try:
+            payload = json.loads(response["body"])
+        except json.JSONDecodeError as error:
+            raise UsenetFinderError(
+                f"Deepbrid returned invalid account {description}."
+            ) from error
+        if not isinstance(payload, dict):
+            raise UsenetFinderError(
+                f"Deepbrid returned an unexpected account {description} response."
+            )
+        return payload
+
     def _wait_for_debug_port(self) -> int:
         deadline = time.monotonic() + DEBUGGER_TIMEOUT
         port_file = self.profile_dir / DEBUG_PORT_FILE

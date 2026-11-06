@@ -39,6 +39,7 @@ from .app_info import (
     platform_release_asset,
 )
 from .app_events import (
+    AccountInfoLoadedEvent,
     ApiKeyCheckEvent,
     ApiKeyErrorEvent,
     BackgroundEvent,
@@ -57,6 +58,7 @@ from .app_events import (
     UsenetUploadFinishedEvent,
     WorkerDoneEvent,
 )
+from .account_info import parse_account_info
 from .deepbrid_client import DeepbridClient, DeepbridError, safe_filename
 from .link_utils import extract_http_links, extract_supported_links, supported_link_status
 from .queue_store import QueueItem, QueueStore
@@ -503,6 +505,12 @@ class DownloaderApp:
             command=self._toggle_theme,
         )
         self.theme_button.pack(side="left", padx=(8, 0))
+        self.account_info_button = ttk.Button(
+            controls,
+            text="Account info",
+            command=self._show_account_info,
+        )
+        self.account_info_button.pack(side="left", padx=(8, 0))
         self.settings_button = ttk.Button(
             controls,
             text="Settings",
@@ -2899,6 +2907,143 @@ class DownloaderApp:
     def _open_api_key_dashboard() -> None:
         webbrowser.open(API_KEY_DASHBOARD_URL)
 
+    def _show_account_info(self) -> None:
+        popup = tk.Toplevel(self.root)
+        popup.title("Deepbrid account information")
+        popup.geometry("480x390")
+        popup.resizable(False, False)
+        popup.transient(self.root)
+
+        frame = ttk.Frame(popup, padding=16)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(
+            frame,
+            text="Deepbrid account",
+            font=("TkDefaultFont", 14, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+        ttk.Label(
+            frame,
+            text="Current membership and usage from your Deepbrid account.",
+            wraplength=440,
+        ).pack(anchor="w", pady=(0, 12))
+
+        fields: dict[str, tk.StringVar] = {}
+        rows = (
+            ("Membership", "membership"),
+            ("Expires", "expiration"),
+            ("Days remaining", "days_remaining"),
+            ("Total downloads", "total_downloads"),
+            ("Bandwidth used", "bandwidth_used"),
+            ("Active torrents", "active_torrents"),
+            ("NZBs", "nzbs"),
+        )
+        details = ttk.Frame(frame)
+        details.pack(fill="x", expand=True)
+        details.columnconfigure(1, weight=1)
+        for row, (label, key) in enumerate(rows):
+            variable = tk.StringVar(master=popup, value="—")
+            fields[key] = variable
+            ttk.Label(details, text=label).grid(
+                row=row,
+                column=0,
+                sticky="w",
+                padx=(0, 24),
+                pady=5,
+            )
+            ttk.Label(
+                details,
+                textvariable=variable,
+                font=("TkDefaultFont", 10, "bold"),
+            ).grid(row=row, column=1, sticky="e", pady=5)
+
+        status = tk.StringVar(master=popup, value="Loading account information...")
+        ttk.Label(
+            frame,
+            textvariable=status,
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(10, 8))
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+        ttk.Button(
+            buttons,
+            text="Open Chrome / sign in",
+            command=lambda: self._open_account_browser(status),
+        ).pack(side="left")
+        refresh_button = ttk.Button(
+            buttons,
+            text="Refresh",
+            command=lambda: self._refresh_account_info(
+                popup,
+                status,
+                refresh_button,
+                fields,
+            ),
+        )
+        refresh_button.pack(side="left", padx=(8, 0))
+        ttk.Button(buttons, text="Close", command=popup.destroy).pack(side="right")
+        popup.bind("<Escape>", lambda _event: popup.destroy())
+        self._refresh_account_info(popup, status, refresh_button, fields)
+
+    def _open_account_browser(self, status: tk.StringVar) -> None:
+        try:
+            self.usenet_browser.open()
+        except UsenetFinderError as error:
+            status.set(str(error))
+            return
+        status.set(
+            "Sign in to Deepbrid in the dedicated Chrome / Edge window, then click Refresh."
+        )
+
+    def _refresh_account_info(
+        self,
+        popup: tk.Toplevel,
+        status: tk.StringVar,
+        refresh_button: ttk.Button,
+        fields: dict[str, tk.StringVar],
+    ) -> None:
+        refresh_button.configure(state="disabled")
+        status.set("Loading account information...")
+        threading.Thread(
+            target=self._load_account_info,
+            args=(popup, status, refresh_button, fields),
+            daemon=True,
+        ).start()
+
+    def _load_account_info(
+        self,
+        popup: tk.Toplevel,
+        status: tk.StringVar,
+        refresh_button: ttk.Button,
+        fields: dict[str, tk.StringVar],
+    ) -> None:
+        try:
+            membership = self.usenet_browser.request_account_membership()
+            usage = self.usenet_browser.request_account_stats()
+            account_info = parse_account_info(membership, usage)
+        except (DeepbridError, UsenetFinderError, ValueError) as error:
+            self.events.put(
+                AccountInfoLoadedEvent(
+                    popup,
+                    status,
+                    refresh_button,
+                    fields,
+                    None,
+                    str(error),
+                )
+            )
+        else:
+            self.events.put(
+                AccountInfoLoadedEvent(
+                    popup,
+                    status,
+                    refresh_button,
+                    fields,
+                    account_info,
+                    None,
+                )
+            )
+
     def _toggle_console(self) -> None:
         self.console_visible = not self.console_visible
         if self.console_visible:
@@ -3418,6 +3563,33 @@ class DownloaderApp:
                         refresh_error=event.message,
                         status_code=event.status_code,
                     )
+            elif isinstance(event, AccountInfoLoadedEvent):
+                try:
+                    if not event.popup.winfo_exists():
+                        continue
+                    event.refresh_button.configure(state="normal")
+                    if event.error:
+                        event.status.set(event.error)
+                        self._log(f"Could not load Deepbrid account information: {event.error}")
+                        continue
+                    if event.account_info is None:
+                        event.status.set("Deepbrid returned no account information.")
+                        continue
+                    info = event.account_info
+                    event.fields["membership"].set(info.membership)
+                    event.fields["expiration"].set(info.expiration_date.isoformat())
+                    event.fields["days_remaining"].set(
+                        f"{info.days_remaining} days"
+                        if info.days_remaining >= 0
+                        else f"Expired {-info.days_remaining} days ago"
+                    )
+                    event.fields["total_downloads"].set(str(info.total_downloads))
+                    event.fields["bandwidth_used"].set(info.bandwidth_used)
+                    event.fields["active_torrents"].set(str(info.active_torrents))
+                    event.fields["nzbs"].set(str(info.nzbs))
+                    event.status.set("Account information updated.")
+                except tk.TclError:
+                    continue
             elif isinstance(event, UsenetUploadFinishedEvent):
                 event.on_finished(event.upload, event.error)
             elif isinstance(event, LogEvent):
