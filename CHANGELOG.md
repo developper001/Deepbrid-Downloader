@@ -5,6 +5,8 @@ available independently of GitHub Releases.
 
 ## [Unreleased]
 
+## [v0.7.0] - 2027-01-01
+
 - Raise the minimum versions of cryptography, filelock, and platformdirs.
 - Add right-aligned Downloader, file-host, torrent, NZB, Usenet Finder, and
   Settings tabs.
