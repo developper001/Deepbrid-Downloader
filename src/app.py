@@ -454,13 +454,15 @@ class DownloaderApp:
 
         main = ttk.Frame(self.root, padding=12)
         main.pack(fill="both", expand=True)
-        main.columnconfigure(0, weight=0)
-        main.columnconfigure(1, weight=1)
+        main.columnconfigure(0, weight=1)
+        main.rowconfigure(0, minsize=64)
         main.rowconfigure(1, weight=1)
 
         self.brand_logo_light = tk.PhotoImage(file=str(WORDMARK_LIGHT_PATH))
         self.brand_logo_dark = tk.PhotoImage(file=str(WORDMARK_PATH))
         self.brand_header = ttk.Frame(main)
+        self.brand_header.configure(width=220, height=64)
+        self.brand_header.grid_propagate(False)
         self.brand_header.grid(row=0, column=0, sticky="w", padx=(0, 18))
         self.brand_logo_label = ttk.Label(self.brand_header, image=self.brand_logo_light)
         self.brand_logo_label.grid(row=0, column=0, rowspan=2, sticky="w")
@@ -471,64 +473,30 @@ class DownloaderApp:
         self.brand_title_primary.grid(row=0, column=1, sticky="sw", padx=(8, 0))
         self.brand_title_secondary = ttk.Label(self.brand_header)
         self.brand_title_secondary.grid(row=1, column=1, sticky="nw", padx=(8, 0))
-        header_actions = ttk.Frame(main)
-        header_actions.grid(row=0, column=1, sticky="ne", pady=(0, 8))
-        self.queue_tab_button = ttk.Button(
-            header_actions,
-            text="Downloader",
-            command=self._show_queue_tab,
-        )
-        self.queue_tab_button.pack(side="left", padx=(0, 8))
-        self.add_links_button = ttk.Button(
-            header_actions,
-            text="Add file-host links",
-            command=self._show_add_file_host_links_dialog,
-        )
-        self.add_links_button.pack(side="left", padx=(0, 8))
-        self.add_torrent_button = ttk.Button(
-            header_actions,
-            text="Add .torrent",
-            command=self._show_add_torrent_dialog,
-        )
-        self.add_torrent_button.pack(side="left", padx=(0, 8))
-        self.add_nzb_button = ttk.Button(
-            header_actions,
-            text="Add .nzb",
-            command=self._show_add_nzb_dialog,
-        )
-        self.add_nzb_button.pack(side="left", padx=(0, 8))
-        self.usenet_finder_button = ttk.Button(
-            header_actions,
-            text="Find Usenet links",
-            command=self._show_usenet_finder,
-        )
-        self.usenet_finder_button.pack(side="left", padx=(0, 8))
-        self.settings_tab_button = ttk.Button(
-            header_actions,
-            text="Settings",
-            command=self._show_settings,
-        )
-        self.settings_tab_button.pack(side="left", padx=(0, 8))
-        self.navigation_buttons = {
-            "queue": self.queue_tab_button,
-            "file-host": self.add_links_button,
-            "torrent": self.add_torrent_button,
-            "nzb": self.add_nzb_button,
-            "usenet": self.usenet_finder_button,
-            "settings": self.settings_tab_button,
-        }
-        for button in self.navigation_buttons.values():
-            button.configure(style="Navigation.TButton")
 
-        self.view_host = ttk.Frame(main)
-        self.view_host.grid(row=1, column=0, columnspan=2, sticky="nsew")
-        self.view_host.columnconfigure(0, weight=1)
-        self.view_host.rowconfigure(0, weight=1)
-        self.queue_view = ttk.Frame(self.view_host)
-        self.queue_view.grid(row=0, column=0, sticky="nsew")
+        self.tab_notebook = ttk.Notebook(main)
+        self.tab_notebook.grid(row=1, column=0, sticky="nsew")
+        self.tab_notebook.enable_traversal()
+        self.tab_labels = {
+            "queue": "Downloader",
+            "file-host": "Add file-host links",
+            "torrent": "Add .torrent",
+            "nzb": "Add .nzb",
+            "usenet": "Find Usenet links",
+            "settings": "Settings",
+        }
+        self.queue_view = ttk.Frame(self.tab_notebook)
+        self.tab_notebook.add(self.queue_view, text=self.tab_labels["queue"])
+        self.action_tab_views = {
+            name: ttk.Frame(self.tab_notebook)
+            for name in ("file-host", "torrent", "nzb", "usenet", "settings")
+        }
+        for name, view in self.action_tab_views.items():
+            self.tab_notebook.add(view, text=self.tab_labels[name])
+        self.tab_notebook.bind("<<NotebookTabChanged>>", self._notebook_tab_changed, add="+")
+
         self.queue_view.columnconfigure(0, weight=1)
         self.queue_view.rowconfigure(1, weight=1)
-        self.action_tab_views: dict[str, ttk.Frame] = {}
         self.active_tab = "queue"
 
         controls = ttk.Frame(self.queue_view)
@@ -626,25 +594,49 @@ class DownloaderApp:
     def _create_action_tab_container(self, name: str) -> ttk.Frame:
         container = self.action_tab_views.get(name)
         if container is None or not container.winfo_exists():
-            container = ttk.Frame(self.view_host)
+            container = ttk.Frame(self.tab_notebook)
             self.action_tab_views[name] = container
+            self.tab_notebook.add(container, text=self.tab_labels[name])
         self._show_action_tab(name, container)
         return container
 
+    def _notebook_tab_changed(self, _event: tk.Event | None = None) -> None:
+        selected = self.tab_notebook.select()
+        tab = next(
+            (
+                name
+                for name, view in {
+                    "queue": self.queue_view,
+                    **self.action_tab_views,
+                }.items()
+                if str(view) == selected
+            ),
+            None,
+        )
+        if tab is None or tab == self.active_tab:
+            return
+        self.active_tab = tab
+        self._set_navigation_icon(tab)
+        if tab == "file-host":
+            self._show_add_file_host_links_dialog()
+        elif tab == "torrent":
+            self._show_add_torrent_dialog()
+        elif tab == "nzb":
+            self._show_add_nzb_dialog()
+        elif tab == "usenet":
+            self._show_usenet_finder()
+        elif tab == "settings":
+            self._show_settings()
+
     def _show_action_tab(self, name: str, container: tk.Misc) -> None:
-        self.queue_view.grid_remove()
-        for view in self.action_tab_views.values():
-            view.grid_remove()
-        container.grid(row=0, column=0, sticky="nsew")
         self.active_tab = name
         self._set_navigation_icon(name)
+        self.tab_notebook.select(container)
 
     def _show_queue_tab(self) -> None:
-        self.queue_view.grid()
-        for view in self.action_tab_views.values():
-            view.grid_remove()
         self.active_tab = "queue"
         self._set_navigation_icon("queue")
+        self.tab_notebook.select(self.queue_view)
 
     def _set_navigation_icon(self, name: str) -> None:
         if name in {"queue", "settings"}:
@@ -679,15 +671,9 @@ class DownloaderApp:
             self.brand_title_secondary.grid()
         self.brand_logo_label.configure(image=image)
         self.brand_logo_label.image = image
-        for tab, button in self.navigation_buttons.items():
-            button.configure(
-                style="NavigationActive.TButton"
-                if tab == name
-                else "Navigation.TButton"
-            )
 
     def _close_action_surface(self, surface: tk.Misc) -> None:
-        if surface.master is getattr(self, "view_host", None):
+        if surface.master is getattr(self, "tab_notebook", None):
             self._show_queue_tab()
         else:
             surface.destroy()
@@ -731,11 +717,14 @@ class DownloaderApp:
 
     def _show_add_file_host_links_dialog(self) -> None:
         tab = self.action_tab_views.get("file-host")
-        if tab is not None and tab.winfo_exists():
+        if (
+            tab is not None
+            and tab.winfo_exists()
+            and self.file_host_links_input is not None
+        ):
             self.file_host_links_dialog = tab
             self._show_action_tab("file-host", tab)
-            if self.file_host_links_input is not None:
-                self.file_host_links_input.focus_set()
+            self.file_host_links_input.focus_set()
             return
         dialog = self._create_action_tab_container("file-host")
         self.file_host_links_dialog = dialog
@@ -3159,16 +3148,26 @@ class DownloaderApp:
         )
         style.configure("TButton", background=colors["surface"], foreground=colors["foreground"], padding=(9, 5))
         style.configure(
-            "Navigation.TButton",
+            "TNotebook",
+            background=colors["background"],
+            borderwidth=0,
+        )
+        style.configure(
+            "TNotebook.Tab",
             background=colors["surface"],
             foreground=colors["foreground"],
             padding=(9, 5),
         )
-        style.configure(
-            "NavigationActive.TButton",
-            background=colors["navigation_active"],
-            foreground=colors["foreground"],
-            padding=(9, 5),
+        style.map(
+            "TNotebook.Tab",
+            background=[
+                ("selected", colors["navigation_active"]),
+                ("active", colors["accent"]),
+            ],
+            foreground=[
+                ("selected", colors["foreground"]),
+                ("active", colors["foreground"]),
+            ],
         )
         style.map(
             "TButton",
