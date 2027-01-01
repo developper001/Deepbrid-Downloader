@@ -296,6 +296,7 @@ class QueueTableView:
             self.app.column_order,
             self.app.visible_columns,
             self._save_display_columns,
+            configure_columns=lambda: self.app._show_columns_dialog(),
         )
 
     def _save_display_columns(self, order: list[str], visible: list[str]) -> bool:

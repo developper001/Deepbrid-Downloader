@@ -20,13 +20,6 @@ class NzbUploadController(Protocol):
     events: Queue[BackgroundEvent]
     theme_colors: dict[str, str]
 
-    def _create_action_dialog_logo(
-        self,
-        parent: ttk.Frame,
-        dialog: tk.Toplevel,
-        kind: str,
-    ) -> ttk.Label: ...
-
     def add_usenet_links(
         self,
         links: list[tuple[str, str, int | None]],
@@ -34,10 +27,12 @@ class NzbUploadController(Protocol):
         source_label: str = "Usenet Finder",
         source: QueueSource = QueueSource.USENET,
     ) -> tuple[int, int, int]: ...
+    def _show_queue_tab(self) -> None: ...
+    def _show_action_tab(self, name: str, container: tk.Misc) -> None: ...
 
 
 class NzbUploadDialog:
-    def __init__(self, app: NzbUploadController):
+    def __init__(self, app: NzbUploadController, container: ttk.Frame):
         self.app = app
         self._upload_result: UsenetUpload | None = None
         self.url_dialog: tk.Toplevel | None = None
@@ -45,58 +40,16 @@ class NzbUploadDialog:
         self.url_placeholder: tk.Label | None = None
         self.url_submit_button: ttk.Button | None = None
         self._url_placeholder_visible = False
-        self.dialog = tk.Toplevel(app.root)
-        self.dialog.title("Add NZB")
-        self.dialog.geometry("760x480")
-        self.dialog.minsize(620, 380)
-        self.dialog.transient(app.root)
-        self.dialog.protocol("WM_DELETE_WINDOW", self.dialog.destroy)
+        self.dialog = container
 
         frame = ttk.Frame(self.dialog, padding=12)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(2, weight=1)
-
-        header = ttk.Frame(frame)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        header.columnconfigure(0, weight=1)
-        logo = ttk.Frame(header)
-        logo.grid(row=0, column=0, sticky="w")
-        app._create_action_dialog_logo(logo, self.dialog, "usenet-nzb").grid(
-            row=0,
-            column=0,
-            rowspan=2,
-            sticky="w",
-            padx=(0, 8),
-        )
-        ttk.Label(logo, text="USENET", font=("Segoe UI", 10, "bold")).grid(
-            row=0,
-            column=1,
-            sticky="sw",
-        )
-        ttk.Label(logo, text="DOWNLOAD FROM NZB").grid(
-            row=1,
-            column=1,
-            sticky="nw",
-        )
-        header_actions = ttk.Frame(header)
-        header_actions.grid(row=0, column=1, sticky="e")
-        self.url_button = ttk.Button(
-            header_actions,
-            text="Add .nzb from URL",
-            command=self._show_url_dialog,
-        )
-        self.url_button.pack(side="left")
-        self.file_button = ttk.Button(
-            header_actions,
-            text="Choose .nzb from file",
-            command=self._choose_file,
-        )
-        self.file_button.pack(side="left", padx=(8, 0))
+        frame.rowconfigure(1, weight=1)
         ttk.Label(
             frame,
             text="Upload an NZB file or add one from a URL.",
-        ).grid(row=1, column=0, sticky="w", pady=(0, 8))
+        ).grid(row=0, column=0, sticky="w", pady=(0, 8))
         self.files = ttk.Treeview(
             frame,
             columns=("name", "size", "availability"),
@@ -109,38 +62,57 @@ class NzbUploadDialog:
         self.files.column("name", width=400, minwidth=160, stretch=True)
         self.files.column("size", width=100, minwidth=80, stretch=False, anchor="e")
         self.files.column("availability", width=150, minwidth=120, stretch=False)
-        self.files.grid(row=2, column=0, sticky="nsew")
+        self.files.grid(row=1, column=0, sticky="nsew")
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.files.yview)
-        scrollbar.grid(row=2, column=1, sticky="ns")
+        scrollbar.grid(row=1, column=1, sticky="ns")
         self.files.configure(yscrollcommand=scrollbar.set)
         self.files.tag_configure("unavailable", foreground="#888888")
 
         self.status = tk.StringVar(master=self.dialog, value="Ready")
         ttk.Label(frame, textvariable=self.status).grid(
-            row=3,
+            row=2,
             column=0,
             sticky="w",
             pady=(8, 0),
         )
         actions = ttk.Frame(frame)
-        actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        actions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Button(actions, text="Cancel", command=self._close).pack(side="left")
+        right_actions = ttk.Frame(actions)
+        right_actions.pack(side="right")
+        self.url_button = ttk.Button(
+            right_actions,
+            text="Add .nzb from URL",
+            command=self._show_url_dialog,
+        )
+        self.url_button.pack(side="left", padx=(8, 0))
+        self.file_button = ttk.Button(
+            right_actions,
+            text="Choose .nzb from file",
+            command=self._choose_file,
+        )
+        self.file_button.pack(side="left", padx=(8, 0))
         self.add_selected_button = ttk.Button(
-            actions,
+            right_actions,
             text="Add selected",
             command=self._add_selected,
             state="disabled",
         )
-        self.add_selected_button.pack(side="left")
+        self.add_selected_button.pack(side="left", padx=(8, 0))
         self.add_all_button = ttk.Button(
-            actions,
+            right_actions,
             text="Add all available",
             command=self._add_all,
             state="disabled",
         )
         self.add_all_button.pack(side="left", padx=(8, 0))
-        ttk.Button(actions, text="Close", command=self.dialog.destroy).pack(side="right")
-        self.dialog.bind("<Escape>", lambda _event: self.dialog.destroy())
-        self.dialog.grab_set()
+        self.dialog.bind("<Escape>", lambda _event: self._close())
+
+    def show(self) -> None:
+        self.app._show_action_tab("nzb", self.dialog)
+
+    def _close(self) -> None:
+        self.app._show_queue_tab()
 
     def _show_url_dialog(self) -> None:
         if self.url_dialog is not None:
@@ -153,12 +125,12 @@ class NzbUploadDialog:
             except tk.TclError:
                 pass
 
-        dialog = tk.Toplevel(self.dialog)
+        dialog = tk.Toplevel(self.app.root)
         self.url_dialog = dialog
         dialog.title("Add NZB from URL")
         dialog.geometry("560x260")
         dialog.minsize(480, 220)
-        dialog.transient(self.dialog)
+        dialog.transient(self.app.root)
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
 
         frame = ttk.Frame(dialog, padding=12)
@@ -256,7 +228,7 @@ class NzbUploadDialog:
 
     def _choose_file(self) -> None:
         filename = filedialog.askopenfilename(
-            parent=self.dialog,
+            parent=self.app.root,
             title="Select an NZB file",
             filetypes=(("NZB files", "*.nzb"),),
         )
@@ -266,7 +238,7 @@ class NzbUploadDialog:
                 messagebox.showerror(
                     "Invalid NZB file",
                     "Select a file with the .nzb extension.",
-                    parent=self.dialog,
+                    parent=self.app.root,
                 )
                 return
             self._start_upload(path=path)
@@ -297,7 +269,7 @@ class NzbUploadDialog:
             messagebox.showerror(
                 "API key required",
                 "Add your Deepbrid API key in Settings before uploading an NZB.",
-                parent=parent or self.dialog,
+                parent=parent or self.app.root,
             )
             return False
         self._set_busy(True)
@@ -337,7 +309,7 @@ class NzbUploadDialog:
             self._set_busy(False)
             if error is not None:
                 self.status.set(f"Upload failed: {error}")
-                messagebox.showerror("NZB upload failed", error, parent=self.dialog)
+                messagebox.showerror("NZB upload failed", error, parent=self.app.root)
                 return
             if upload is None:
                 raise RuntimeError("NZB upload event has no result or error.")

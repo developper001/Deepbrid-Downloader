@@ -28,6 +28,7 @@ RESETTABLE_SETTINGS = (
     "progress_percentage_column_initialized",
     "output_directory",
     "dark_theme",
+    "navigation_mode",
     CACHE_DURATION_SETTING,
     HIDE_AUXILIARY_FILES_SETTING,
     USENET_AUTO_OPEN_BROWSER_SETTING,

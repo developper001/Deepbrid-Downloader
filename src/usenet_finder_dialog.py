@@ -225,20 +225,17 @@ class FinderController(Protocol):
     def _clear_usenet_finder_search_history(self) -> None: ...
     def _show_settings(self, initial_filter: str = "") -> None: ...
     def _set_usenet_finder_hide_auxiliary_files(self, enabled: bool) -> None: ...
+    def _show_queue_tab(self) -> None: ...
+    def _show_action_tab(self, name: str, container: tk.Misc) -> None: ...
 
 
 class UsenetFinderDialog:
     PAGE_SIZE = 15
     CLEAR_HISTORY_OPTION = "[Clear search history]"
 
-    def __init__(self, app: FinderController):
+    def __init__(self, app: FinderController, container: ttk.Frame):
         self.app = app
-        self.dialog = tk.Toplevel(app.root)
-        self.dialog.title("Usenet Finder")
-        self.dialog.geometry("900x650")
-        self.dialog.minsize(680, 480)
-        self.dialog.resizable(True, True)
-        self.dialog.configure(background=app.theme_colors["background"])
+        self.dialog = container
         self._events: queue.Queue[tuple[str, object]] = queue.Queue()
         self._request_running = False
         self._has_more = False
@@ -300,12 +297,12 @@ class UsenetFinderDialog:
         else:
             self.query.set(restored_search[0])
             self.category.set(restored_search[1])
-        self.dialog.protocol("WM_DELETE_WINDOW", self.close)
-        self.dialog.bind("<Escape>", lambda _event: self.close())
+        self.dialog.bind("<Escape>", lambda _event: self.app._show_queue_tab())
         self.query_entry.focus_set()
         self._poll_id = self.dialog.after(100, self._process_events)
         self.dialog.after(1000, self._check_browser_health)
-        self.open_browser()
+        self.status.set("Starting the dedicated browser...")
+        self.dialog.after(100, self.open_browser)
         if restored_search is not None and restored_search[0]:
             self._restore_cached_results(*restored_search)
 
@@ -313,67 +310,34 @@ class UsenetFinderDialog:
         frame = ttk.Frame(self.dialog, padding=12)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(4, weight=1)
+        frame.rowconfigure(3, weight=1)
 
-        header = ttk.Frame(frame)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        header.columnconfigure(0, weight=1)
-        logo_background = self.app.theme_colors["background"]
-        logo_foreground = self.app.theme_colors["foreground"]
-        logo_accent = self.app.theme_colors["accent"]
-        self.logo = tk.Canvas(
-            header,
-            width=168,
-            height=46,
-            background=logo_background,
-            highlightthickness=0,
-            borderwidth=0,
-        )
-        self.logo.grid(row=0, column=0, sticky="w")
-        resource_root = Path(
-            getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)
-        )
-        globe_filename = "usenet-globe-dark.png" if self.app.dark_theme else "usenet-globe-light.png"
-        self.globe_image = tk.PhotoImage(
-            master=self.dialog,
-            file=str(resource_root / "src" / "img" / globe_filename),
-        )
-        self.logo.create_image(23, 23, image=self.globe_image)
-        self.logo.create_text(
-            51,
-            17,
-            anchor="w",
-            text="USENET",
-            fill=logo_foreground,
-            font=("Segoe UI", 16, "bold"),
-        )
-        self.logo.create_text(
-            53,
-            34,
-            anchor="w",
-            text="FINDER",
-            fill=logo_accent,
-            font=("Segoe UI", 8, "bold"),
-        )
-        header_actions = ttk.Frame(header)
-        header_actions.grid(row=0, column=1, sticky="e")
-        self.usenet_settings_button = ttk.Button(
-            header_actions,
-            text="Usenet settings",
-            command=lambda: self.app._show_settings("Usenet Finder"),
-        )
-        self.usenet_settings_button.pack(side="right")
+        browser_row = ttk.Frame(frame)
+        browser_row.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        browser_row.columnconfigure(0, weight=1)
+        ttk.Label(
+            browser_row,
+            text=(
+                "Sign in using the dedicated Chrome window, then return here to search. "
+                "Keep Chrome open while using Finder."
+            ),
+            wraplength=620,
+        ).grid(row=0, column=0, sticky="w")
         self.open_browser_button = ttk.Button(
-            header_actions,
+            browser_row,
             text="Open Chrome / sign in",
             command=self.open_browser,
         )
-        self.open_browser_button.pack(side="right", padx=(0, 8))
-        self.browser_status = tk.StringVar(master=self.dialog, value="Browser: checking")
-        ttk.Label(header_actions, textvariable=self.browser_status).pack(
-            side="right",
-            padx=(0, 8),
+        self.open_browser_button.grid(row=0, column=1, padx=(12, 0))
+        self.browser_status = tk.StringVar(
+            master=self.dialog,
+            value="Browser: not connected",
         )
+        self.browser_status_label = ttk.Label(
+            browser_row,
+            textvariable=self.browser_status,
+        )
+        self.browser_status_label.grid(row=0, column=2, padx=(8, 0))
 
         search_row = ttk.Frame(frame)
         search_row.grid(row=1, column=0, sticky="ew")
@@ -413,25 +377,24 @@ class UsenetFinderDialog:
         self.search_button = ttk.Button(search_row, text="Search", command=self.search)
         self.search_button.grid(row=0, column=4, padx=(8, 0))
 
-        ttk.Label(
-            frame,
-            text=(
-                "Sign in using the dedicated Chrome window, then return here to search. "
-                "Keep Chrome open while using Finder."
-            ),
-            wraplength=850,
-        ).grid(row=2, column=0, sticky="w", pady=(6, 10))
-
         filter_row = ttk.Frame(frame)
-        filter_row.grid(row=3, column=0, sticky="ew", pady=(0, 4))
-        ttk.Label(filter_row, text="Filter results").pack(side="left", padx=(0, 8))
+        filter_row.grid(row=2, column=0, sticky="ew", pady=(6, 4))
+        filter_row.columnconfigure(1, weight=1)
         self.result_filter = tk.StringVar(master=self.dialog)
+        ttk.Label(filter_row, text="Filter results").grid(
+            row=0,
+            column=0,
+            padx=(0, 8),
+        )
         filter_entry = ttk.Entry(filter_row, textvariable=self.result_filter)
-        filter_entry.pack(side="left", fill="x", expand=True)
-        self.result_filter.trace_add("write", lambda *_args: self._refresh_result_rows())
+        filter_entry.grid(row=0, column=1, sticky="ew")
+        self.result_filter.trace_add(
+            "write",
+            lambda *_args: self._refresh_result_rows(),
+        )
 
         panes = ttk.Panedwindow(frame, orient="vertical")
-        panes.grid(row=4, column=0, sticky="nsew")
+        panes.grid(row=3, column=0, sticky="nsew")
         results_pane = ttk.Frame(panes)
         results_pane.columnconfigure(0, weight=1)
         results_pane.rowconfigure(0, weight=1)
@@ -504,7 +467,7 @@ class UsenetFinderDialog:
         self.more_button.pack(side="left", padx=(8, 0))
         self.status = tk.StringVar(
             master=self.dialog,
-            value="Open Chrome / sign in before searching.",
+            value="Ready",
         )
         ttk.Label(result_actions, textvariable=self.status).pack(side="left", padx=(12, 0))
 
@@ -572,28 +535,41 @@ class UsenetFinderDialog:
             column=0,
             sticky="sw",
         )
-        file_actions = ttk.Frame(resolved_files_pane)
-        file_actions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-        self.add_selected_button = ttk.Button(
-            file_actions,
-            text="Add selected to queue",
-            command=self.add_selected_files,
-            state="disabled",
+        actions = ttk.Frame(frame)
+        actions.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        ttk.Button(
+            actions,
+            text="Cancel",
+            command=self.app._show_queue_tab,
+        ).pack(side="left")
+        right_actions = ttk.Frame(actions)
+        right_actions.pack(side="right")
+        self.usenet_settings_button = ttk.Button(
+            right_actions,
+            text="Usenet settings",
+            command=lambda: self.app._show_settings("Usenet Finder"),
         )
-        self.add_selected_button.pack(side="left")
-        self.add_accessible_button = ttk.Button(
-            file_actions,
-            text="Add all accessible to queue",
-            command=self.add_all_accessible_files,
-            state="disabled",
-        )
-        self.add_accessible_button.pack(side="left", padx=(8, 0))
+        self.usenet_settings_button.pack(side="left", padx=(8, 0))
         self.auxiliary_files_filter_button = ttk.Button(
-            file_actions,
+            right_actions,
             text="Show PAR2/NFO" if self._hide_auxiliary_files else "Hide PAR2/NFO",
             command=self._toggle_auxiliary_files_filter,
         )
         self.auxiliary_files_filter_button.pack(side="left", padx=(8, 0))
+        self.add_selected_button = ttk.Button(
+            right_actions,
+            text="Add selected to queue",
+            command=self.add_selected_files,
+            state="disabled",
+        )
+        self.add_accessible_button = ttk.Button(
+            right_actions,
+            text="Add all accessible to queue",
+            command=self.add_all_accessible_files,
+            state="disabled",
+        )
+        self.add_selected_button.pack(side="left", padx=(8, 0))
+        self.add_accessible_button.pack(side="left", padx=(8, 0))
 
     def open_browser(self) -> bool:
         try:
@@ -604,7 +580,7 @@ class UsenetFinderDialog:
             messagebox.showerror(
                 "Browser required for Usenet Finder",
                 str(error),
-                parent=self.dialog,
+                parent=self.app.root,
             )
             return False
         self.status.set(
@@ -623,7 +599,7 @@ class UsenetFinderDialog:
             if messagebox.askyesno(
                 "Clear Usenet search history",
                 "Clear all saved Usenet Finder searches?",
-                parent=self.dialog,
+                parent=self.app.root,
             ):
                 try:
                     self.app._clear_usenet_finder_search_history()
@@ -1037,6 +1013,7 @@ class UsenetFinderDialog:
                 new_order,
                 new_visible,
             ),
+            configure_columns=lambda: self._show_column_settings(table_name),
         )
 
     def _save_column_layout(
@@ -1054,7 +1031,7 @@ class UsenetFinderDialog:
             messagebox.showerror(
                 "Could not save columns",
                 str(error),
-                parent=self.dialog,
+                parent=self.app.root,
             )
             return
         table.configure(displaycolumns=visible)
@@ -1426,7 +1403,7 @@ class UsenetFinderDialog:
             messagebox.showwarning(
                 "Duplicate Usenet files skipped",
                 f"{duplicates} link(s) were already in the download queue and were skipped.",
-                parent=self.dialog,
+                parent=self.app.root,
             )
 
     @staticmethod

@@ -56,15 +56,16 @@ A small cross-platform desktop downloader built with Python and Tkinter for Deep
 
 ## How to use
 
-- Select **Add file-host links** to open the resizable link-entry window, paste one or more supported links or HTML containing links, then choose **Add to queue**. The draft is encrypted and retained when the window closes or links are queued. Use **Host status** in that window to view and refresh supported hosts.
+- Select **Add file-host links** to open the link-entry tab, paste one or more supported links or HTML containing links, then choose **Add to queue**. The draft is encrypted and retained when leaving the tab or queuing links. Use **Host status** in that tab to view and refresh supported hosts. Adding links returns to the queue.
+- **Add .torrent**, **Add .nzb**, and **Find Usenet links** open their own tabs. Adding torrent files or successfully queueing NZB/Usenet links returns to the Downloader tab. The tab buttons stay aligned on the right, and **Settings** opens in its own tab.
 - The app filters for hosts supported by Deepbrid and ignores unsupported ones. It accepts supported links even when a host is currently unavailable, including comma-separated host aliases.
 - Queue priority follows the displayed row order and updates when links are added, removed, or sorted.
 - Rows show status, downloaded/total bytes, remaining bytes, per-file ETA, and optional size-verification results.
 - The bottom progress bar tracks settled enabled links plus the active file's partial progress; its caption shows queue count and total ETA.
 - The total ETA estimates unknown queued file sizes from the average size of completed downloads when a sample is available.
-- Right-click a table heading to move or hide a column. Use the Configure columns dialogs, or the Main queue column setting, to adjust widths or reset layouts; column widths are saved between runs. The file extension is shown by default, after the file name. Resize table columns as needed; horizontal scrollbars appear when visible columns no longer fit.
+- Right-click a Downloader table heading to hide or move a column, or choose **Configure columns** to open its column settings. Use the Configure columns dialogs or Main queue column setting to adjust widths or reset layouts; column widths are saved between runs. The file extension is shown by default, after the file name. Resize table columns as needed; horizontal scrollbars appear when visible columns no longer fit.
 - Click a row to select it, press Ctrl+A to select all queued links, Ctrl-click to add or toggle rows, or Shift-click to select a range; right-click a selected row to apply context-menu actions to the selection in display order.
-- The Host Status window is available from Settings and the file-host link-entry window. It opens with the last cached host list, then refreshes availability and daily quotas in the background. Search by host or sort by any column; configure its visible columns and saved widths from the popup.
+- The Host Status window is available from Settings and the file-host links tab. It opens with the last cached host list, then refreshes availability and daily quotas in the background. Search by host or sort by any column; configure its visible columns and saved widths from the popup.
 - The app keeps active partial files and automatically resumes queued work after startup. Closing the window requests a safe stop and waits for the active network read to return before exit, preserving the partial file for resume.
 - If the API key is missing or rejected, the app opens the filtered API-key Settings automatically. Use the Get API key button there to retrieve a key, then use Check API key to verify it.
 - Use the About window to open the GitHub repository and check whether a newer release is available.
@@ -80,9 +81,9 @@ Usenet Finder links may expire independently of the download queue. If a transfe
 
 ## Usenet Finder
 
-The **Find Usenet links** button opens a separate window that searches Usenet results and resolves selected entries into file links. Enter a query, optionally enter a category identifier, and select a result to resolve its file list. Resolved files support multi-selection; press **Ctrl+A** to select all listed files. Use **Add selected to queue** or **Add all accessible to queue** to add resolved files with valid HTTP(S) links. Unavailable files cannot be queued. Finder-reported file sizes are carried into the queue as estimates until transfer details provide an actual size. Usenet downloads use the URLs returned by Finder and the normal resumable queue transfer; click **Start** to begin and **Pause** to pause the queue, then click **Start** to resume.
+The **Find Usenet links** button opens the Usenet Finder tab to search results and resolve selected entries into file links. Enter a query, optionally enter a category identifier, and select a result to resolve its file list. Resolved files support multi-selection; press **Ctrl+A** to select all listed files. Use **Add selected to queue** or **Add all accessible to queue** to add resolved files with valid HTTP(S) links. Unavailable files cannot be queued. Finder-reported file sizes are carried into the queue as estimates until transfer details provide an actual size. Usenet downloads use the URLs returned by Finder and the normal resumable queue transfer; click **Start** to begin and **Pause** to pause the queue, then click **Start** to resume.
 
-The last query and category are saved and restored when the Finder window is reopened. If the first page of that search is still cached, it is shown immediately without requiring another Search click. Finder also restores the last selected row and its resolved file links while they remain within the configured cache duration. Search result pages and successfully resolved packages are cached locally in encrypted form. Their shared cache duration is configurable in Settings from 1 to 720 hours (24 hours by default); use **Usenet settings** in the Finder window to change it or clear both caches.
+The last query and category are saved and restored when the Finder tab is reopened. If the first page of that search is still cached, it is shown immediately without requiring another Search click. Finder also restores the last selected row and its resolved file links while they remain within the configured cache duration. Search result pages and successfully resolved packages are cached locally in encrypted form. Their shared cache duration is configurable in Settings from 1 to 720 hours (24 hours by default); use **Usenet settings** in the Finder tab to change it or clear both caches.
 
 The Finder checks the dedicated browser connection periodically with a lightweight local status check. Cached results show their expiry time. Recent searches can be selected again; to delete an individual entry, highlight it in the search history dropdown and press **Delete/Suppr**. Choose **[Clear search history]** in the dropdown or use **Clear search history** in Settings to remove all entries. Result categories populate the category picker, and search results and resolved files can be sorted by clicking a column heading. Use **Configure columns** beneath either table to show, hide, reorder, and set widths; widths are saved between runs. Long columns can extend past the window and be reached with the horizontal scrollbar. The resolved-files extension column is visible by default. **Hide PAR2/NFO** is enabled by default and filters parity archives and NFO files out of the resolved-file list and from **Add all accessible to queue**. Change this under **Usenet resolved files** in Settings or toggle it in the Finder; the choice is saved between runs. Use **Test browser connection** in Settings to check the dedicated browser connection on demand.
 
@@ -105,6 +106,7 @@ The probe prints response structure and request diagnostics. Endpoint behavior m
 ## Features
 
 - Queue and manage many Deepbrid-supported links from a single interface
+- Switch between the Downloader, file-host, torrent, NZB, Usenet Finder, and Settings tabs
 - Add links for supported hosts even when their current availability is down; recognize comma-separated host aliases
 - Keep API keys encrypted in SQLite instead of storing them in plain text
 - Resume interrupted transfers using hidden `.part` files and range-aware downloads
@@ -118,7 +120,7 @@ The probe prints response structure and request diagnostics. Endpoint behavior m
 - Check whether a completed download's size matched the expected size reported by its host
 - Retry blocked or failed links safely, with a pause-and-resume workflow
 - Stop active downloads safely when closing the app; partial files are kept for resume
-- Open searchable, sectioned Settings for the API key, download folder, appearance, startup behavior, Hosts, Logging, and table columns; preferences are saved between runs
+- Open searchable, sectioned Settings in a tab for the API key, download folder, appearance, startup behavior, Hosts, Logging, and table columns; preferences are saved between runs
 - Check the API key from Settings and switch themes directly from the dashboard; startup downloads are enabled by default
 - Toggle dark mode, show or hide the console, and customize table column visibility, order, and widths with a reset-to-defaults option; widths persist between runs
 - Keep table heading hover, the About README, and update-download progress readable in dark mode

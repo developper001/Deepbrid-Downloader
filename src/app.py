@@ -394,14 +394,15 @@ class DownloaderApp:
         self.hosts_popup: tk.Toplevel | None = None
         self.hosts_popup_table: ttk.Treeview | None = None
         self.usenet_finder_dialog: UsenetFinderDialog | None = None
-        self.file_host_links_dialog: tk.Toplevel | None = None
+        self.settings_dialog: SettingsDialog | None = None
+        self.file_host_links_dialog: tk.Misc | None = None
+        self.nzb_upload_dialog: NzbUploadDialog | None = None
+        self.torrent_tab_built = False
         self.file_host_links_input: tk.Text | None = None
         self.file_host_links_placeholder: tk.Label | None = None
         self.file_host_links_save_after: str | None = None
         self.file_host_status_button: ttk.Button | None = None
         self.file_host_confirm_button: ttk.Button | None = None
-        self.action_dialog_logo_labels: dict[str, ttk.Label] = {}
-        self.action_dialog_logo_images: dict[str, tk.PhotoImage] = {}
         self._hosts_popup_update = None
         self.console_visible = False
         self.dark_theme = config.dark_theme
@@ -455,41 +456,83 @@ class DownloaderApp:
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=0)
         main.columnconfigure(1, weight=1)
-        main.rowconfigure(2, weight=1)
+        main.rowconfigure(1, weight=1)
 
         self.brand_logo_light = tk.PhotoImage(file=str(WORDMARK_LIGHT_PATH))
         self.brand_logo_dark = tk.PhotoImage(file=str(WORDMARK_PATH))
-        self.brand_logo_label = ttk.Label(main, image=self.brand_logo_light)
-        self.brand_logo_label.grid(row=0, column=0, sticky="w", padx=(0, 18))
+        self.brand_header = ttk.Frame(main)
+        self.brand_header.grid(row=0, column=0, sticky="w", padx=(0, 18))
+        self.brand_logo_label = ttk.Label(self.brand_header, image=self.brand_logo_light)
+        self.brand_logo_label.grid(row=0, column=0, rowspan=2, sticky="w")
+        self.brand_title_primary = ttk.Label(
+            self.brand_header,
+            font=("Segoe UI", 10, "bold"),
+        )
+        self.brand_title_primary.grid(row=0, column=1, sticky="sw", padx=(8, 0))
+        self.brand_title_secondary = ttk.Label(self.brand_header)
+        self.brand_title_secondary.grid(row=1, column=1, sticky="nw", padx=(8, 0))
         header_actions = ttk.Frame(main)
-        header_actions.grid(row=0, column=1, sticky="e", pady=(0, 8))
-        self.usenet_finder_button = ttk.Button(
+        header_actions.grid(row=0, column=1, sticky="ne", pady=(0, 8))
+        self.queue_tab_button = ttk.Button(
             header_actions,
-            text="Find Usenet links",
-            command=self._show_usenet_finder,
+            text="Downloader",
+            command=self._show_queue_tab,
         )
-        self.usenet_finder_button.pack(side="right", padx=(0, 8))
-        self.add_torrent_button = ttk.Button(
-            header_actions,
-            text="Add .torrent",
-            command=self._show_add_torrent_dialog,
-        )
-        self.add_nzb_button = ttk.Button(
-            header_actions,
-            text="Add .nzb",
-            command=self._show_add_nzb_dialog,
-        )
-        self.add_nzb_button.pack(side="right", padx=(0, 8))
-        self.add_torrent_button.pack(side="right", padx=(0, 8))
+        self.queue_tab_button.pack(side="left", padx=(0, 8))
         self.add_links_button = ttk.Button(
             header_actions,
             text="Add file-host links",
             command=self._show_add_file_host_links_dialog,
         )
-        self.add_links_button.pack(side="right", padx=(0, 8))
+        self.add_links_button.pack(side="left", padx=(0, 8))
+        self.add_torrent_button = ttk.Button(
+            header_actions,
+            text="Add .torrent",
+            command=self._show_add_torrent_dialog,
+        )
+        self.add_torrent_button.pack(side="left", padx=(0, 8))
+        self.add_nzb_button = ttk.Button(
+            header_actions,
+            text="Add .nzb",
+            command=self._show_add_nzb_dialog,
+        )
+        self.add_nzb_button.pack(side="left", padx=(0, 8))
+        self.usenet_finder_button = ttk.Button(
+            header_actions,
+            text="Find Usenet links",
+            command=self._show_usenet_finder,
+        )
+        self.usenet_finder_button.pack(side="left", padx=(0, 8))
+        self.settings_tab_button = ttk.Button(
+            header_actions,
+            text="Settings",
+            command=self._show_settings,
+        )
+        self.settings_tab_button.pack(side="left", padx=(0, 8))
+        self.navigation_buttons = {
+            "queue": self.queue_tab_button,
+            "file-host": self.add_links_button,
+            "torrent": self.add_torrent_button,
+            "nzb": self.add_nzb_button,
+            "usenet": self.usenet_finder_button,
+            "settings": self.settings_tab_button,
+        }
+        for button in self.navigation_buttons.values():
+            button.configure(style="Navigation.TButton")
 
-        controls = ttk.Frame(main)
-        controls.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        self.view_host = ttk.Frame(main)
+        self.view_host.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        self.view_host.columnconfigure(0, weight=1)
+        self.view_host.rowconfigure(0, weight=1)
+        self.queue_view = ttk.Frame(self.view_host)
+        self.queue_view.grid(row=0, column=0, sticky="nsew")
+        self.queue_view.columnconfigure(0, weight=1)
+        self.queue_view.rowconfigure(1, weight=1)
+        self.action_tab_views: dict[str, ttk.Frame] = {}
+        self.active_tab = "queue"
+
+        controls = ttk.Frame(self.queue_view)
+        controls.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         self.start_button = ttk.Button(controls, text="Start", command=self._start)
         self.start_button.pack(side="left")
         self.stop_button = ttk.Button(
@@ -511,16 +554,10 @@ class DownloaderApp:
             command=self._show_account_info,
         )
         self.account_info_button.pack(side="left", padx=(8, 0))
-        self.settings_button = ttk.Button(
-            controls,
-            text="Settings",
-            command=self._show_settings,
-        )
-        self.settings_button.pack(side="left", padx=(8, 0))
         ttk.Label(controls, textvariable=self.status_text).pack(side="right")
 
-        self.panes = ttk.Panedwindow(main, orient="vertical")
-        self.panes.grid(row=2, column=0, columnspan=2, sticky="nsew")
+        self.panes = ttk.Panedwindow(self.queue_view, orient="vertical")
+        self.panes.grid(row=1, column=0, sticky="nsew")
         self.queue_table_view = QueueTableView(
             self,
             self.panes,
@@ -564,8 +601,8 @@ class DownloaderApp:
         console_scrollbar.grid(row=0, column=1, sticky="ns")
         self.console.configure(yscrollcommand=console_scrollbar.set)
 
-        bottom_row = ttk.Frame(main)
-        bottom_row.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        bottom_row = ttk.Frame(self.queue_view)
+        bottom_row.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self.console_button = ttk.Button(bottom_row, text="Show console", command=self._toggle_console)
         self.console_button.pack(side="left", padx=(0, 10))
         progress_frame = ttk.Frame(bottom_row)
@@ -586,6 +623,74 @@ class DownloaderApp:
         )
         self.progress = ttk.Progressbar(progress_frame, variable=self.progress_value, maximum=100)
         self.progress.grid(row=1, column=0, sticky="ew")
+    def _create_action_tab_container(self, name: str) -> ttk.Frame:
+        container = self.action_tab_views.get(name)
+        if container is None or not container.winfo_exists():
+            container = ttk.Frame(self.view_host)
+            self.action_tab_views[name] = container
+        self._show_action_tab(name, container)
+        return container
+
+    def _show_action_tab(self, name: str, container: tk.Misc) -> None:
+        self.queue_view.grid_remove()
+        for view in self.action_tab_views.values():
+            view.grid_remove()
+        container.grid(row=0, column=0, sticky="nsew")
+        self.active_tab = name
+        self._set_navigation_icon(name)
+
+    def _show_queue_tab(self) -> None:
+        self.queue_view.grid()
+        for view in self.action_tab_views.values():
+            view.grid_remove()
+        self.active_tab = "queue"
+        self._set_navigation_icon("queue")
+
+    def _set_navigation_icon(self, name: str) -> None:
+        if name in {"queue", "settings"}:
+            image = self.brand_logo_dark if self.dark_theme else self.brand_logo_light
+            self.brand_title_primary.grid_remove()
+            self.brand_title_secondary.grid_remove()
+        elif name in {"file-host", "torrent"}:
+            logo_paths = {
+                "file-host": (FILE_HOST_LOGO_LIGHT_PATH, FILE_HOST_LOGO_DARK_PATH),
+                "torrent": (TORRENT_LOGO_LIGHT_PATH, TORRENT_LOGO_DARK_PATH),
+            }
+            light_path, dark_path = logo_paths[name]
+            image = tk.PhotoImage(
+                master=self.root,
+                file=str(dark_path if self.dark_theme else light_path),
+            )
+            self.brand_title_primary.grid_remove()
+            self.brand_title_secondary.grid_remove()
+        else:
+            image = tk.PhotoImage(
+                master=self.root,
+                file=str(
+                    USENET_LOGO_DARK_PATH if self.dark_theme else USENET_LOGO_LIGHT_PATH
+                ),
+            )
+            self.brand_title_primary.configure(text="USENET")
+            self.brand_title_secondary.configure(
+                text="DOWNLOAD FROM NZB" if name == "nzb" else "FINDER",
+                foreground=self.theme_colors["accent"],
+            )
+            self.brand_title_primary.grid()
+            self.brand_title_secondary.grid()
+        self.brand_logo_label.configure(image=image)
+        self.brand_logo_label.image = image
+        for tab, button in self.navigation_buttons.items():
+            button.configure(
+                style="NavigationActive.TButton"
+                if tab == name
+                else "Navigation.TButton"
+            )
+
+    def _close_action_surface(self, surface: tk.Misc) -> None:
+        if surface.master is getattr(self, "view_host", None):
+            self._show_queue_tab()
+        else:
+            surface.destroy()
 
     def _import_input_file(self) -> None:
         if not INPUT_PATH.exists():
@@ -625,53 +730,26 @@ class DownloaderApp:
         return True
 
     def _show_add_file_host_links_dialog(self) -> None:
-        if self.file_host_links_dialog is not None:
-            try:
-                if self.file_host_links_dialog.winfo_exists():
-                    self.file_host_links_dialog.lift()
-                    if self.file_host_links_input is not None:
-                        self.file_host_links_input.focus_set()
-                    return
-            except tk.TclError:
-                pass
-
-        dialog = tk.Toplevel(self.root)
+        tab = self.action_tab_views.get("file-host")
+        if tab is not None and tab.winfo_exists():
+            self.file_host_links_dialog = tab
+            self._show_action_tab("file-host", tab)
+            if self.file_host_links_input is not None:
+                self.file_host_links_input.focus_set()
+            return
+        dialog = self._create_action_tab_container("file-host")
         self.file_host_links_dialog = dialog
-        dialog.title("Add file-host links")
-        dialog.geometry("800x500")
-        dialog.minsize(600, 350)
-        dialog.resizable(True, True)
-        dialog.protocol(
-            "WM_DELETE_WINDOW",
-            lambda: self._close_file_host_links_dialog(dialog, links_input),
-        )
         dialog.bind("<Destroy>", lambda event: self._file_host_dialog_destroyed(event, dialog), add="+")
 
         frame = ttk.Frame(dialog, padding=12)
         frame.pack(fill="both", expand=True)
-        frame.rowconfigure(2, weight=1)
+        frame.rowconfigure(1, weight=1)
         frame.columnconfigure(0, weight=1)
 
-        header = ttk.Frame(frame)
-        header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
-        header.columnconfigure(0, weight=1)
-        self._create_action_dialog_logo(header, dialog, "file-host").grid(
-            row=0,
-            column=0,
-            sticky="w",
-        )
-        header_actions = ttk.Frame(header)
-        header_actions.grid(row=0, column=1, sticky="e")
-        self.file_host_status_button = ttk.Button(
-            header_actions,
-            text="Host status",
-            command=self._show_file_host_status,
-        )
-        self.file_host_status_button.pack(side="right")
         ttk.Label(
             frame,
             text="Paste supported file-host links or HTML containing links here. Your draft is saved automatically:",
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
         try:
             initial_draft = self.secure_store.get_encrypted_setting(
                 FILE_HOST_LINKS_DRAFT_SETTING,
@@ -683,7 +761,7 @@ class DownloaderApp:
             self._log(f"Could not load the saved file-host link draft: {error}")
 
         links_area = ttk.Frame(frame)
-        links_area.grid(row=2, column=0, columnspan=2, sticky="nsew")
+        links_area.grid(row=1, column=0, columnspan=2, sticky="nsew")
         links_area.rowconfigure(0, weight=1)
         links_area.columnconfigure(0, weight=1)
         links_input = tk.Text(links_area, wrap="word", undo=True)
@@ -726,25 +804,32 @@ class DownloaderApp:
         )
 
         actions = ttk.Frame(frame)
-        actions.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        actions.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         ttk.Button(
             actions,
             text="Cancel",
             command=lambda: self._close_file_host_links_dialog(dialog, links_input),
-        ).pack(side="right")
+        ).pack(side="left")
+        right_actions = ttk.Frame(actions)
+        right_actions.pack(side="right")
+        self.file_host_status_button = ttk.Button(
+            right_actions,
+            text="Host status",
+            command=self._show_file_host_status,
+        )
+        self.file_host_status_button.pack(side="left")
         self.file_host_confirm_button = ttk.Button(
-            actions,
+            right_actions,
             text="Add to queue",
             command=lambda: self._submit_file_host_links(dialog, links_input),
             state="normal" if self.hosts else "disabled",
         )
-        self.file_host_confirm_button.pack(side="right", padx=(0, 8))
+        self.file_host_confirm_button.pack(side="left", padx=(8, 0))
         self._update_file_host_dialog_controls()
         dialog.bind(
             "<Escape>",
             lambda _event: self._close_file_host_links_dialog(dialog, links_input),
         )
-        dialog.grab_set()
         links_input.focus_set()
 
     def _focus_file_host_links_input(
@@ -800,59 +885,24 @@ class DownloaderApp:
 
     def _close_file_host_links_dialog(
         self,
-        dialog: tk.Toplevel,
+        dialog: tk.Misc,
         links_input: tk.Text,
     ) -> None:
         self._persist_file_host_links_draft(links_input)
-        dialog.destroy()
+        self._close_action_surface(dialog)
 
     def _submit_file_host_links(
         self,
-        dialog: tk.Toplevel,
+        dialog: tk.Misc,
         links_input: tk.Text,
     ) -> None:
         self._persist_file_host_links_draft(links_input)
         self._add_link(links_input.get("1.0", "end").strip(), parent=dialog)
 
     def _show_file_host_status(self) -> None:
-        dialog = self.file_host_links_dialog
-        if dialog is not None:
-            try:
-                dialog.grab_release()
-            except tk.TclError:
-                pass
         self._refresh_hosts(show_popup=True)
-        popup = self.hosts_popup
-        if popup is not None and dialog is not None:
-            try:
-                popup.transient(dialog)
-                popup.bind(
-                    "<Destroy>",
-                    lambda event: self._restore_file_host_dialog_grab(
-                        event,
-                        popup,
-                        dialog,
-                    ),
-                    add="+",
-                )
-            except tk.TclError:
-                pass
 
-    def _restore_file_host_dialog_grab(
-        self,
-        event: tk.Event,
-        popup: tk.Toplevel,
-        dialog: tk.Toplevel,
-    ) -> None:
-        if event.widget != popup or self.file_host_links_dialog is not dialog:
-            return
-        try:
-            if dialog.winfo_exists():
-                dialog.grab_set()
-        except tk.TclError:
-            return
-
-    def _file_host_dialog_destroyed(self, event: tk.Event, dialog: tk.Toplevel) -> None:
+    def _file_host_dialog_destroyed(self, event: tk.Event, dialog: tk.Misc) -> None:
         if event.widget != dialog or self.file_host_links_dialog is not dialog:
             return
         self.file_host_links_dialog = None
@@ -909,48 +959,30 @@ class DownloaderApp:
         self._refresh_rows()
         self._save_visible_queue_order()
         if parent is not None:
-            parent.destroy()
+            self._close_action_surface(parent)
         return True
 
     def _show_add_nzb_dialog(self) -> None:
-        NzbUploadDialog(self)
+        container = self._create_action_tab_container("nzb")
+        if self.nzb_upload_dialog is None:
+            self.nzb_upload_dialog = NzbUploadDialog(self, container=container)
+        else:
+            self.nzb_upload_dialog.show()
 
     def _show_add_torrent_dialog(self) -> None:
-        dialog = tk.Toplevel(self.root)
-        dialog.title("Add torrents")
-        dialog.geometry("760x340")
-        dialog.minsize(650, 300)
-        dialog.resizable(True, True)
-        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        dialog = self._create_action_tab_container("torrent")
+        if self.torrent_tab_built:
+            return
+        self.torrent_tab_built = True
 
         frame = ttk.Frame(dialog, padding=12)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(2, weight=1)
-        header = ttk.Frame(frame)
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        header.columnconfigure(0, weight=1)
-        self._create_action_dialog_logo(header, dialog, "torrent").grid(
-            row=0,
-            column=0,
-            sticky="w",
-        )
-        header_actions = ttk.Frame(header)
-        header_actions.grid(row=0, column=1, sticky="e")
-        ttk.Button(
-            header_actions,
-            text="Select .torrent file(s)",
-            command=lambda: self._choose_torrent_files(dialog),
-        ).pack(side="right", padx=(8, 0))
-        ttk.Button(
-            header_actions,
-            text="Select torrents recursively from folder",
-            command=lambda: self._choose_torrent_folder(dialog),
-        ).pack(side="right", padx=(8, 0))
+        frame.rowconfigure(1, weight=1)
         ttk.Label(
             frame,
-            text="Choose one or more .torrent files, or select a folder containing them.",
-        ).grid(row=1, column=0, sticky="w")
+            text="Choose or drop .torrent files to add them to the queue immediately.",
+        ).grid(row=0, column=0, sticky="w")
         drop_zone = tk.Label(
             frame,
             text="Drop .torrent files or folders here",
@@ -962,7 +994,7 @@ class DownloaderApp:
             padx=12,
             pady=18,
         )
-        drop_zone.grid(row=2, column=0, sticky="nsew", pady=(8, 0))
+        drop_zone.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
         drop_zone.drop_target_register(DND_FILES)
         drop_zone.dnd_bind(
             "<<DropEnter>>",
@@ -976,14 +1008,26 @@ class DownloaderApp:
             "<<Drop>>",
             lambda event: self._handle_torrent_drop(event, dialog, drop_zone),
         )
-        ttk.Button(frame, text="Cancel", command=dialog.destroy).grid(
-            row=3,
-            column=0,
-            sticky="e",
-            pady=(12, 0),
-        )
-        dialog.bind("<Escape>", lambda _event: dialog.destroy())
-        dialog.grab_set()
+        actions = ttk.Frame(frame)
+        actions.grid(row=2, column=0, sticky="ew", pady=(12, 0))
+        ttk.Button(
+            actions,
+            text="Cancel",
+            command=lambda: self._close_action_surface(dialog),
+        ).pack(side="left")
+        right_actions = ttk.Frame(actions)
+        right_actions.pack(side="right")
+        ttk.Button(
+            right_actions,
+            text="Select torrents recursively from folder",
+            command=lambda: self._choose_torrent_folder(dialog),
+        ).pack(side="left")
+        ttk.Button(
+            right_actions,
+            text="Select .torrent file(s)",
+            command=lambda: self._choose_torrent_files(dialog),
+        ).pack(side="left", padx=(8, 0))
+        dialog.bind("<Escape>", lambda _event: self._close_action_surface(dialog))
         dialog.focus_set()
 
     def _set_torrent_drop_highlight(self, drop_zone: tk.Label, active: bool) -> str:
@@ -999,7 +1043,7 @@ class DownloaderApp:
     def _handle_torrent_drop(
         self,
         event: DnDEvent,
-        dialog: tk.Toplevel,
+        dialog: tk.Misc,
         drop_zone: tk.Label,
     ) -> str:
         drop_zone.configure(background=self.theme_colors["surface"])
@@ -1019,7 +1063,7 @@ class DownloaderApp:
                 parent=dialog,
             )
             return COPY
-        dialog.destroy()
+        self._close_action_surface(dialog)
         self._add_torrent_paths(paths)
         return COPY
 
@@ -1041,24 +1085,6 @@ class DownloaderApp:
             key=lambda path: (path.name.casefold(), str(path).casefold()),
         )
 
-    def _create_action_dialog_logo(
-        self,
-        parent: ttk.Frame,
-        dialog: tk.Toplevel,
-        kind: str,
-    ) -> ttk.Label:
-        if kind == "file-host":
-            logo_path = FILE_HOST_LOGO_DARK_PATH if self.dark_theme else FILE_HOST_LOGO_LIGHT_PATH
-        elif kind == "usenet-nzb":
-            logo_path = USENET_LOGO_DARK_PATH if self.dark_theme else USENET_LOGO_LIGHT_PATH
-        else:
-            logo_path = TORRENT_LOGO_DARK_PATH if self.dark_theme else TORRENT_LOGO_LIGHT_PATH
-        image = tk.PhotoImage(master=dialog, file=str(logo_path))
-        label = ttk.Label(parent, image=image)
-        self.action_dialog_logo_images[kind] = image
-        self.action_dialog_logo_labels[kind] = label
-        return label
-
     def _choose_torrent_files(self, parent: tk.Misc) -> None:
         filenames = filedialog.askopenfilenames(
             parent=parent,
@@ -1066,7 +1092,7 @@ class DownloaderApp:
             filetypes=(("Torrent files", "*.torrent"),),
         )
         if filenames:
-            parent.destroy()
+            self._close_action_surface(parent)
             self._add_torrent_paths([Path(filename) for filename in filenames])
 
     def _choose_torrent_folder(self, parent: tk.Misc) -> None:
@@ -1077,7 +1103,7 @@ class DownloaderApp:
         )
         if not selected:
             return
-        parent.destroy()
+        self._close_action_surface(parent)
         self._add_torrent_folder(selected)
 
     def _add_torrent_folder(self, selected: str | None = None) -> None:
@@ -1205,6 +1231,8 @@ class DownloaderApp:
             f"Added {added_count} {item_description} to the queue; skipped "
             f"{duplicate_count} duplicate(s) and {invalid_count} invalid link(s)."
         )
+        if added_count and hasattr(self, "queue_view"):
+            self._show_queue_tab()
         return added_count, duplicate_count, invalid_count
 
     def _refresh_usenet_download_link(self, item: QueueItem) -> str:
@@ -2159,7 +2187,16 @@ class DownloaderApp:
         initial_filter: str = "",
         api_key_notice: str | None = None,
     ) -> None:
-        SettingsDialog(self, initial_filter, api_key_notice)
+        container = self._create_action_tab_container("settings")
+        if self.settings_dialog is None:
+            self.settings_dialog = SettingsDialog(
+                self,
+                container,
+                initial_filter,
+                api_key_notice,
+            )
+        else:
+            self.settings_dialog.show(initial_filter, api_key_notice)
 
     def _show_usenet_column_settings(self, table_name: str, parent: tk.Misc) -> None:
         finder = self.usenet_finder_dialog
@@ -2204,12 +2241,14 @@ class DownloaderApp:
         if self.usenet_finder_dialog is not None:
             try:
                 if self.usenet_finder_dialog.dialog.winfo_exists():
-                    self.usenet_finder_dialog.dialog.lift()
-                    self.usenet_finder_dialog.open_browser()
+                    self._show_action_tab("usenet", self.usenet_finder_dialog.dialog)
                     return
             except tk.TclError:
                 pass
-        self.usenet_finder_dialog = UsenetFinderDialog(self)
+            self.usenet_finder_dialog.close()
+            self.usenet_finder_dialog = None
+        container = self._create_action_tab_container("usenet")
+        self.usenet_finder_dialog = UsenetFinderDialog(self, container=container)
 
     def _check_for_updates_on_startup(self) -> None:
         if not self.auto_check_updates.get():
@@ -3083,6 +3122,7 @@ class DownloaderApp:
                 "error": "#ff7070",
                 "field": "#171c19",
                 "accent": "#6d91ff",
+                "navigation_active": "#5578d8",
                 "progress_border": "#56615b",
                 "heading_active": "#3b4841",
                 "selection": "#2e426e",
@@ -3099,6 +3139,7 @@ class DownloaderApp:
                 "error": "#b00020",
                 "field": "#ffffff",
                 "accent": "#3569f6",
+                "navigation_active": "#dbe6ff",
                 "progress_border": "#aab5c2",
                 "heading_active": "#dbe6ff",
                 "selection": "#dbe6ff",
@@ -3117,6 +3158,18 @@ class DownloaderApp:
             foreground=colors["error"],
         )
         style.configure("TButton", background=colors["surface"], foreground=colors["foreground"], padding=(9, 5))
+        style.configure(
+            "Navigation.TButton",
+            background=colors["surface"],
+            foreground=colors["foreground"],
+            padding=(9, 5),
+        )
+        style.configure(
+            "NavigationActive.TButton",
+            background=colors["navigation_active"],
+            foreground=colors["foreground"],
+            padding=(9, 5),
+        )
         style.map(
             "TButton",
             background=[("disabled", colors["surface"]), ("active", colors["accent"])],
@@ -3225,35 +3278,7 @@ class DownloaderApp:
             selectbackground=colors["selection"],
             selectforeground=colors["foreground"],
         )
-        self.brand_logo_label.configure(
-            image=self.brand_logo_dark if self.dark_theme else self.brand_logo_light
-        )
-        logo_paths = {
-            "file-host": (
-                FILE_HOST_LOGO_LIGHT_PATH,
-                FILE_HOST_LOGO_DARK_PATH,
-            ),
-            "torrent": (
-                TORRENT_LOGO_LIGHT_PATH,
-                TORRENT_LOGO_DARK_PATH,
-            ),
-            "usenet-nzb": (
-                USENET_LOGO_LIGHT_PATH,
-                USENET_LOGO_DARK_PATH,
-            ),
-        }
-        theme_index = 1 if self.dark_theme else 0
-        for kind, label in self.action_dialog_logo_labels.items():
-            try:
-                if label.winfo_exists():
-                    image = tk.PhotoImage(
-                        master=label,
-                        file=str(logo_paths[kind][theme_index]),
-                    )
-                    label.configure(image=image)
-                    self.action_dialog_logo_images[kind] = image
-            except tk.TclError:
-                continue
+        self._set_navigation_icon(self.active_tab)
         self._position_progress_indicators()
         self._log("Dark theme enabled." if self.dark_theme else "Light theme enabled.")
 

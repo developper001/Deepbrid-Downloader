@@ -66,34 +66,33 @@ class SettingsController(Protocol):
         status: tk.StringVar,
         button: ttk.Button,
     ) -> None: ...
+    def _show_action_tab(self, name: str, container: tk.Misc) -> None: ...
+    def _show_queue_tab(self) -> None: ...
 
 
 class SettingsDialog:
     def __init__(
         self,
         app: SettingsController,
+        container: ttk.Frame,
         initial_filter: str = "",
         api_key_notice: str | None = None,
     ):
         self.app = app
-        self.dialog = tk.Toplevel(app.root)
-        self.dialog.title("Settings")
-        self.dialog.geometry("720x560")
-        self.dialog.minsize(580, 420)
-        self.dialog.resizable(True, True)
-        self.dialog.configure(background=app.theme_colors["background"])
+        self.dialog = container
+        self.filter_var = tk.StringVar(master=self.dialog)
+        self.api_key_check_status: tk.StringVar | None = None
 
         frame = ttk.Frame(self.dialog, padding=12)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(2, weight=1)
 
-        filter_var = tk.StringVar(master=self.dialog)
         filter_row = ttk.Frame(frame)
         filter_row.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         filter_row.columnconfigure(1, weight=1)
         ttk.Label(filter_row, text="Filter settings").grid(row=0, column=0, padx=(0, 8))
-        filter_entry = ttk.Entry(filter_row, textvariable=filter_var)
+        filter_entry = ttk.Entry(filter_row, textvariable=self.filter_var)
         filter_entry.grid(row=0, column=1, sticky="ew")
 
         ttk.Separator(frame, orient="horizontal").grid(
@@ -120,7 +119,7 @@ class SettingsDialog:
         )
         self.canvas.grid(row=0, column=1, sticky="nsew")
         scrollbar = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview)
-        scrollbar.grid(row=0, column=2, sticky="ns")
+        scrollbar.grid(row=0, column=2, sticky="ns", padx=(8, 0))
         self.canvas.configure(yscrollcommand=scrollbar.set)
         settings_list = ttk.Frame(self.canvas)
         settings_window = self.canvas.create_window((0, 0), window=settings_list, anchor="nw")
@@ -178,7 +177,7 @@ class SettingsDialog:
             )
 
         def render_settings(*_args: str) -> None:
-            query = filter_var.get().strip().casefold()
+            query = self.filter_var.get().strip().casefold()
             selected = selected_category.get()
             for setting_row, _row_category, _searchable_text in settings_rows:
                 setting_row.grid_remove()
@@ -247,8 +246,8 @@ class SettingsDialog:
         self._build_logging_settings(add_setting)
         self._build_column_settings(add_setting)
 
-        filter_var.trace_add("write", filter_settings)
-        filter_var.set(initial_filter)
+        self.filter_var.trace_add("write", filter_settings)
+        self.filter_var.set(initial_filter)
         if initial_filter:
             query = initial_filter.strip().casefold()
             matching_categories = [
@@ -275,14 +274,34 @@ class SettingsDialog:
             sticky="ew",
             pady=(10, 0),
         )
-        ttk.Button(footer, text="About", command=app._show_readme).pack(side="left")
         ttk.Button(
             footer,
+            text="Cancel",
+            command=self.app._show_queue_tab,
+        ).pack(side="left")
+        right_actions = ttk.Frame(footer)
+        right_actions.pack(side="right")
+        ttk.Button(
+            right_actions,
             text="Reset all settings...",
             command=self._confirm_reset_settings,
+        ).pack(side="left")
+        ttk.Button(
+            right_actions,
+            text="About",
+            command=app._show_readme,
         ).pack(side="left", padx=(8, 0))
-        ttk.Button(footer, text="Close", command=self.dialog.destroy).pack(side="right")
-        self.dialog.bind("<Escape>", lambda _event: self.dialog.destroy())
+        self.dialog.bind("<Escape>", lambda _event: self.app._show_queue_tab())
+
+    def show(
+        self,
+        initial_filter: str = "",
+        api_key_notice: str | None = None,
+    ) -> None:
+        self.filter_var.set(initial_filter)
+        if api_key_notice is not None and self.api_key_check_status is not None:
+            self.api_key_check_status.set(api_key_notice)
+        self.app._show_action_tab("settings", self.dialog)
 
     def _build_main_settings(
         self,
@@ -313,6 +332,7 @@ class SettingsDialog:
             key_actions = ttk.Frame(controls)
             key_actions.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
             check_status = tk.StringVar(master=self.dialog, value=api_key_notice or "")
+            self.api_key_check_status = check_status
             check_button = ttk.Button(
                 key_actions,
                 text="Check API key",
@@ -414,7 +434,6 @@ class SettingsDialog:
             self.app.dark_theme = dark_mode_setting.get()
             self.app._persist_theme()
             self.app._apply_theme()
-            self.dialog.configure(background=self.app.theme_colors["background"])
             self.canvas.configure(background=self.app.theme_colors["background"])
 
         def build_appearance(controls: ttk.Frame) -> None:
@@ -424,7 +443,6 @@ class SettingsDialog:
                 variable=dark_mode_setting,
                 command=update_theme,
             ).pack(anchor="w")
-
         add_setting(
             "Appearance",
             "theme dark light colors",
@@ -732,7 +750,7 @@ class SettingsDialog:
 
         def browse_output_log() -> None:
             selected = filedialog.asksaveasfilename(
-                parent=self.dialog,
+                parent=self.app.root,
                 title="Choose output log file",
                 initialfile=output_log_path.get() or "deepbrid-output.log",
                 defaultextension=".log",
@@ -845,7 +863,7 @@ class SettingsDialog:
             "Your API key, queued downloads, Usenet search history, and cached results will "
             "be kept. Stop the download queue before resetting. On macOS, remove the app "
             "from Login Items manually if you want to disable automatic startup.",
-            parent=self.dialog,
+            parent=self.app.root,
             icon="warning",
         )
         if not confirmed:
@@ -857,10 +875,10 @@ class SettingsDialog:
             messagebox.showerror(
                 "Could not reset settings",
                 str(error),
-                parent=self.dialog,
+                parent=self.app.root,
             )
             return
-        self.dialog.destroy()
+        self.app._show_queue_tab()
         messagebox.showinfo("Settings reset", result, parent=self.app.root)
 
     def _show_host_status(self) -> None:

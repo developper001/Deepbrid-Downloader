@@ -740,6 +740,27 @@ class UsenetFinderDialogTests(unittest.TestCase):
         menu.add_command.call_args.kwargs["command"]()
         add_selected.assert_called_once_with()
 
+    def test_column_menu_can_open_finder_column_settings(self) -> None:
+        dialog = UsenetFinderDialog.__new__(UsenetFinderDialog)
+        dialog.results = Mock()
+        dialog.files = Mock()
+        dialog.search_column_order = ["title", "category"]
+        dialog.search_visible_columns = ["title", "category"]
+        dialog.file_column_order = ["name", "size"]
+        dialog.file_visible_columns = ["name", "size"]
+        event = SimpleNamespace(x=100, y=15, x_root=100, y_root=200)
+        for table_name in ("search", "files"):
+            with (
+                self.subTest(table_name=table_name),
+                patch("src.usenet_finder_dialog.show_column_context_menu") as show_menu,
+                patch.object(dialog, "_show_column_settings") as show_settings,
+            ):
+                dialog._show_column_context_menu(event, table_name)
+                configure_columns = show_menu.call_args.kwargs["configure_columns"]
+                configure_columns()
+
+            show_settings.assert_called_once_with(table_name)
+
 
     def test_resolving_a_cached_result_skips_the_finder_request(self) -> None:
         dialog = UsenetFinderDialog.__new__(UsenetFinderDialog)

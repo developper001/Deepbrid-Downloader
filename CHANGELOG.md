@@ -5,6 +5,12 @@ available independently of GitHub Releases.
 
 ## [Unreleased]
 
+- Add right-aligned Downloader, file-host, torrent, NZB, Usenet Finder, and
+  Settings tabs.
+- Keep tab positions stable across views, improve dark-mode selection contrast,
+  and align form actions into left and right groups.
+- Add Configure columns to the Downloader column-heading menu and refine the
+  torrent, NZB, Usenet Finder, and Settings action layouts.
 - Add a Deepbrid account-information modal to the main window and Settings.
 
 ## [v0.6.1] - 2026-11-05

@@ -800,6 +800,7 @@ class AppConfigurationTests(unittest.TestCase):
 
             app.auto_check_updates.set.assert_called_once_with(True)
             app.auto_start_downloads.set.assert_called_once_with(True)
+            self.assertIsNone(store.get_setting("navigation_mode"))
             self.assertEqual(
                 app.output_dir,
                 Path(temporary_directory) / "downloads",

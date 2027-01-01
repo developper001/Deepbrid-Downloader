@@ -156,12 +156,12 @@ class QueueUiTests(unittest.TestCase):
 
         self.assertEqual(result, "break")
         menu = menu_class.return_value
-        menu.add_command.call_args_list[0].kwargs["command"]()
+        menu.add_command.call_args_list[1].kwargs["command"]()
         on_change.assert_called_once_with(
             ["extension", "filename", "file_path", "link"],
             ["extension", "filename", "link"],
         )
-        menu.add_command.call_args_list[2].kwargs["command"]()
+        menu.add_command.call_args_list[0].kwargs["command"]()
         on_change.assert_called_with(
             ["filename", "extension", "file_path", "link"],
             ["filename", "link"],
@@ -178,8 +178,8 @@ class QueueUiTests(unittest.TestCase):
         with patch("src.table_column_menu.tk.Menu") as menu_class:
             show_column_context_menu(table, event, ["filename"], ["filename"], on_change)
 
-        self.assertEqual(menu_class.return_value.add_command.call_args_list[2].kwargs["state"], "disabled")
-        menu_class.return_value.add_command.call_args_list[2].kwargs["command"]()
+        self.assertEqual(menu_class.return_value.add_command.call_args_list[0].kwargs["state"], "disabled")
+        menu_class.return_value.add_command.call_args_list[0].kwargs["command"]()
         on_change.assert_not_called()
 
     def test_queue_column_context_menu_is_posted_on_heading(self) -> None:
@@ -191,6 +191,7 @@ class QueueUiTests(unittest.TestCase):
         view.app = SimpleNamespace(
             column_order=["filename", "extension", "link"],
             visible_columns=["filename", "extension", "link"],
+            _show_columns_dialog=Mock(),
         )
         event = SimpleNamespace(x=120, x_root=420, y=12, y_root=212)
 
@@ -204,8 +205,21 @@ class QueueUiTests(unittest.TestCase):
         menu.grab_release.assert_not_called()
         self.assertEqual(
             [call.kwargs["label"] for call in menu.add_command.call_args_list],
-            ["Move left", "Move right", "Hide column"],
+            ["Hide column", "Move left", "Move right", "Configure columns"],
         )
+        self.assertEqual(
+            [call[0] for call in menu.method_calls],
+            [
+                "add_command",
+                "add_command",
+                "add_command",
+                "add_separator",
+                "add_command",
+                "tk_popup",
+            ],
+        )
+        menu.add_command.call_args_list[-1].kwargs["command"]()
+        view.app._show_columns_dialog.assert_called_once_with()
 
     def test_bulk_actions_use_display_order(self) -> None:
         app = DownloaderApp.__new__(DownloaderApp)

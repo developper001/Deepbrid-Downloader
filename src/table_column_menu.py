@@ -11,6 +11,7 @@ def show_column_context_menu(
     order: list[str],
     visible: list[str],
     on_change: Callable[[list[str], list[str]], object],
+    configure_columns: Callable[[], object] | None = None,
 ) -> str | None:
     if table.identify_region(event.x, event.y) != "heading":
         return None
@@ -51,6 +52,11 @@ def show_column_context_menu(
 
     menu = tk.Menu(table, tearoff=False)
     menu.add_command(
+        label="Hide column",
+        command=hide_column,
+        state="normal" if len(display_columns) > 1 else "disabled",
+    )
+    menu.add_command(
         label="Move left",
         command=lambda: move_column(-1),
         state="normal" if column_index > 0 else "disabled",
@@ -60,12 +66,12 @@ def show_column_context_menu(
         command=lambda: move_column(1),
         state="normal" if column_index < len(display_columns) - 1 else "disabled",
     )
-    menu.add_separator()
-    menu.add_command(
-        label="Hide column",
-        command=hide_column,
-        state="normal" if len(display_columns) > 1 else "disabled",
-    )
+    if configure_columns is not None:
+        menu.add_separator()
+        menu.add_command(
+            label="Configure columns",
+            command=configure_columns,
+        )
     table._column_context_menu = menu
     menu.tk_popup(event.x_root, event.y_root)
     return "break"
