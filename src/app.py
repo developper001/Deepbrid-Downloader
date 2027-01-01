@@ -3123,6 +3123,28 @@ class DownloaderApp:
         self._apply_theme()
         self.theme_button.configure(text="Light mode" if self.dark_theme else "Dark mode")
 
+    def _fill_navigation_button_image(
+        self,
+        image: tk.PhotoImage,
+        fill: str,
+        border: str,
+    ) -> None:
+        image.blank()
+        for y in range(11):
+            for x in range(11):
+                outer_x = min(max(x, 4), 6)
+                outer_y = min(max(y, 4), 6)
+                if (x - outer_x) ** 2 + (y - outer_y) ** 2 > 16:
+                    continue
+                inner_x = min(max(x - 1, 3), 5)
+                inner_y = min(max(y - 1, 3), 5)
+                color = (
+                    fill
+                    if (x - 1 - inner_x) ** 2 + (y - 1 - inner_y) ** 2 <= 9
+                    else border
+                )
+                image.put(color, (x, y))
+
     def _apply_theme(self) -> None:
         style = ttk.Style(self.root)
         style.theme_use("clam")
@@ -3164,6 +3186,73 @@ class DownloaderApp:
         self.root.configure(background=colors["background"])
         style.configure(".", background=colors["background"], foreground=colors["foreground"])
         style.configure("TFrame", background=colors["background"])
+        if not hasattr(self, "_navigation_button_images"):
+            self._navigation_button_images = {
+                name: tk.PhotoImage(master=self.root, width=11, height=11)
+                for name in (
+                    "normal",
+                    "hover",
+                    "active",
+                    "active_hover",
+                )
+            }
+            button_layout = style.layout("TButton")
+            button_content = [
+                (name, {**options, "border": 4})
+                for name, options in button_layout[0][1]["children"]
+            ]
+            style.element_create(
+                "NavigationButton.border",
+                "image",
+                self._navigation_button_images["normal"],
+                ("active", self._navigation_button_images["hover"]),
+                ("pressed", self._navigation_button_images["hover"]),
+                border=(4, 4, 4, 4),
+                sticky="nswe",
+            )
+            style.element_create(
+                "NavigationActiveButton.border",
+                "image",
+                self._navigation_button_images["active"],
+                ("active", self._navigation_button_images["active_hover"]),
+                ("pressed", self._navigation_button_images["active_hover"]),
+                border=(4, 4, 4, 4),
+                sticky="nswe",
+            )
+            style.layout(
+                "Navigation.TButton",
+                [
+                    ("NavigationButton.border", {"sticky": "nswe"}),
+                    *button_content,
+                ],
+            )
+            style.layout(
+                "NavigationActive.TButton",
+                [
+                    ("NavigationActiveButton.border", {"sticky": "nswe"}),
+                    *button_content,
+                ],
+            )
+        self._fill_navigation_button_image(
+            self._navigation_button_images["normal"],
+            colors["surface"],
+            colors["progress_border"],
+        )
+        self._fill_navigation_button_image(
+            self._navigation_button_images["hover"],
+            colors["accent"],
+            colors["progress_border"],
+        )
+        self._fill_navigation_button_image(
+            self._navigation_button_images["active"],
+            colors["navigation_active"],
+            colors["progress_border"],
+        )
+        self._fill_navigation_button_image(
+            self._navigation_button_images["active_hover"],
+            colors["accent"],
+            colors["progress_border"],
+        )
         style.configure(
             "NavigationTabRule.TFrame",
             background=colors["progress_border"],
@@ -3186,6 +3275,20 @@ class DownloaderApp:
             background=colors["navigation_active"],
             foreground=colors["foreground"],
             padding=(9, 5),
+        )
+        style.map(
+            "Navigation.TButton",
+            background=[
+                ("active", colors["surface"]),
+                ("pressed", colors["surface"]),
+            ],
+        )
+        style.map(
+            "NavigationActive.TButton",
+            background=[
+                ("active", colors["navigation_active"]),
+                ("pressed", colors["navigation_active"]),
+            ],
         )
         style.map(
             "TButton",
