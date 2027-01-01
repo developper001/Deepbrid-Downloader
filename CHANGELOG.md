@@ -5,6 +5,7 @@ available independently of GitHub Releases.
 
 ## [Unreleased]
 
+- Raise the minimum versions of cryptography, filelock, and platformdirs.
 - Add right-aligned Downloader, file-host, torrent, NZB, Usenet Finder, and
   Settings tabs.
 - Keep tab positions stable across views, improve dark-mode selection contrast,
