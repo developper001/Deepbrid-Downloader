@@ -472,7 +472,20 @@ class DownloaderApp:
         self.brand_title_secondary = ttk.Label(self.brand_header)
         self.brand_title_secondary.grid(row=1, column=1, sticky="nw", padx=(8, 0))
         header_actions = ttk.Frame(main)
-        header_actions.grid(row=0, column=1, sticky="ne", pady=(0, 8))
+        header_actions.configure(padding=(0, 0, 0, 4))
+        header_actions.grid(row=0, column=1, sticky="ne", pady=(0, 4))
+        navigation_tab_rule = ttk.Frame(
+            header_actions,
+            style="NavigationTabRule.TFrame",
+        )
+        navigation_tab_rule.place(
+            relx=0,
+            rely=1,
+            relwidth=1,
+            y=4,
+            anchor="sw",
+            height=1,
+        )
         self.queue_tab_button = ttk.Button(
             header_actions,
             text="Downloader",
@@ -3151,6 +3164,10 @@ class DownloaderApp:
         self.root.configure(background=colors["background"])
         style.configure(".", background=colors["background"], foreground=colors["foreground"])
         style.configure("TFrame", background=colors["background"])
+        style.configure(
+            "NavigationTabRule.TFrame",
+            background=colors["progress_border"],
+        )
         style.configure("TLabel", background=colors["background"], foreground=colors["foreground"])
         style.configure(
             "ApiKeyWarning.TLabel",
